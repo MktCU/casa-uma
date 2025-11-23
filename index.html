@@ -5,12 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Casa Uma | Management</title>
     
-    <!-- FAVICON (Browser Tab Icon) -->
-    <!-- REPLACE THE HREF BELOW WITH YOUR SUPABASE IMAGE LINK -->
+    <!-- FAVICON -->
     <link rel="icon" href="https://fycvjwehaujmmwftpzbm.supabase.co/storage/v1/object/public/images/Logo%20planning%20website.png" type="image/png">
 
     <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;600&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
-    <!-- Supabase Library -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
     <style>
@@ -78,6 +76,7 @@
 
         .header-controls { display: flex; align-items: center; gap: 15px; }
         .logout-btn { font-size: 0.8rem; text-decoration: underline; cursor: pointer; color: #888; border: none; background: none;}
+        .logs-btn { font-size: 1.2rem; cursor: pointer; border: none; background: none; display: none; } /* Hidden by default */
 
         /* Toolbar */
         .toolbar { padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -96,7 +95,7 @@
         /* Main Container */
         #main-container { flex: 1; overflow-y: auto; padding: 0 2rem 2rem; }
 
-        /* Calendar Grid (Real Logic) */
+        /* Calendar Grid */
         .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: var(--border-color); border: 1px solid var(--border-color); }
         .cal-day-header { text-align: center; font-weight: bold; color: var(--text-color); background: #fff; padding: 10px; }
         .cal-cell {
@@ -135,20 +134,17 @@
         
         .btn-row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
         .btn-save { background: var(--primary-color); color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
-        .btn-delete { 
-            background: #EF5350; 
-            color: white; 
-            border: none; 
-            padding: 10px 20px; 
-            border-radius: 4px; 
-            cursor: pointer; 
-            margin-right: auto; 
-        }
+        .btn-delete { background: #EF5350; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-right: auto; }
         .btn-delete:hover { background: #D32F2F; }
         .btn-cancel { background: transparent; border: 1px solid #DDD; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
         
         .loader { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary-color); border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; margin: auto; display: none;}
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Logs Table */
+        .log-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        .log-table th { text-align: left; border-bottom: 2px solid #eee; padding: 5px; color: var(--primary-color); }
+        .log-table td { border-bottom: 1px solid #eee; padding: 5px; vertical-align: top; }
 
         /* Responsive */
         @media (max-width: 768px) {
@@ -181,6 +177,8 @@
             <button class="area-btn" onclick="setArea('academy')">Academy</button>
         </div>
         <div class="header-controls">
+            <!-- Log Button (Creator Only) -->
+            <button id="btn-logs" class="logs-btn" onclick="openLogModal()" title="Audit Logs">📜</button>
             <button onclick="fetchData()" style="border:none; background:none; cursor:pointer; font-size:1.2rem;" title="Refresh">↻</button>
             <button onclick="logout()" class="logout-btn">Log Out</button>
         </div>
@@ -222,7 +220,6 @@
                     </select>
                 </div>
 
-                <!-- New Time Slot Field -->
                 <div class="form-group" id="group-timeslot">
                     <label>Time Slot (For Stories)</label>
                     <select id="inp-time-slot">
@@ -246,13 +243,10 @@
                     <textarea id="inp-caption" rows="4"></textarea>
                 </div>
                 
-                <!-- Link & Upload Section -->
                 <div class="form-group" style="background:#f9f9f9; padding:10px; border-radius:4px;">
                     <label style="color:var(--primary-color); font-weight:bold;">Media & Links</label>
-                    
                     <label style="margin-top:10px;">Link (Canva, Drive, Dropbox, etc)</label>
                     <input type="text" id="inp-link" placeholder="https://canva.com/...">
-                    
                     <label style="margin-top:10px;">OR Upload Image (.jpg/.png)</label>
                     <input type="file" id="inp-file" accept=".jpg, .jpeg, .png">
                     <small id="file-status" style="color:#888;"></small>
@@ -281,9 +275,33 @@
         </div>
     </div>
 
+    <!-- LOG MODAL -->
+    <div class="modal" id="logModal">
+        <div class="modal-content" style="max-width:600px;">
+            <h3 style="margin-bottom:20px; font-family:var(--font-head);">Audit Logs (Last 50)</h3>
+            <div id="log-loader" class="loader"></div>
+            <div style="max-height:400px; overflow-y:auto;">
+                <table class="log-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Role</th>
+                            <th>Action</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="log-body"></tbody>
+                </table>
+            </div>
+            <div class="btn-row">
+                <button type="button" class="btn-cancel" onclick="document.getElementById('logModal').style.display='none'">Close</button>
+            </div>
+        </div>
+    </div>
+
    <script>
         // ==========================================
-        // YOUR CREDENTIALS
+        // CREDENTIALS
         // ==========================================
         const SUPABASE_URL = 'https://fycvjwehaujmmwftpzbm.supabase.co'; 
         const SUPABASE_KEY = 'sb_publishable_OGh2a0uz-4sdzIErRMmWkw_DN4d9JQP'; 
@@ -295,20 +313,16 @@
         // App State
         let currentArea = 'clinic';
         let currentView = 'month';
-        let userRole = null; // 'creator', 'editor', 'mailing'
+        let userRole = null; 
         
-        // Calendar State
         let calDate = new Date(); 
         let allData = []; 
 
-        // Sorting & Icons
         const TYPE_ORDER = { 'IG Story': 1, 'IG Post': 2, 'Email': 3 };
         const SLOT_ORDER = { 'Morning': 1, 'Noon': 2, 'Afternoon': 3 };
         const TYPE_ICONS = { 'IG Story': '◎', 'IG Post': '▦', 'Email': '✉' };
 
-        // --- Initialization ---
         window.onload = function() {
-            // Check Local Storage for Auth
             const savedRole = localStorage.getItem('casaUmaRole');
             if(savedRole) {
                 userRole = savedRole;
@@ -318,12 +332,22 @@
             }
         };
 
-        // --- Login / Logout ---
+        // --- AUDIT LOGGING FUNCTION ---
+        async function logAction(action, details) {
+            // Send log to Supabase in background
+            const { error } = await sb.from('audit_logs').insert([{
+                role: userRole || 'Unknown',
+                action: action,
+                details: details
+            }]);
+            if(error) console.error("Log failed:", error);
+        }
+
+        // --- LOGIN / LOGOUT ---
         function checkLogin() {
             const code = document.getElementById('access-code').value.trim();
             let role = null;
 
-            // ACCESS CODES
             if (code === 'Casa2025Uma*') role = 'creator';
             else if (code === 'ursulaskey_') role = 'editor';
             else if (code === 'Mktemails!') role = 'mailing';
@@ -334,6 +358,9 @@
                 document.getElementById('login-screen').style.display = 'none';
                 document.getElementById('access-code').value = '';
                 document.getElementById('login-error').innerText = "";
+                
+                logAction('Login', 'User logged in'); // LOG LOGIN
+                
                 applyRoleUI();
                 fetchData();
             } else {
@@ -342,43 +369,38 @@
         }
 
         function logout() {
+            logAction('Logout', 'User logged out'); // LOG LOGOUT
             localStorage.removeItem('casaUmaRole');
             userRole = null;
-            location.reload(); // Reload page to show login screen
+            location.reload(); 
         }
 
-        // --- Permissions Logic ---
         function applyRoleUI() {
             const btnAdd = document.getElementById('btn-add-content');
+            const btnLogs = document.getElementById('btn-logs');
             
             // Mailing role cannot add content
-            if(userRole === 'mailing') {
-                btnAdd.style.display = 'none';
-            } else {
-                btnAdd.style.display = 'block';
-            }
+            btnAdd.style.display = (userRole === 'mailing') ? 'none' : 'block';
+
+            // Logs button only for Creator
+            btnLogs.style.display = (userRole === 'creator') ? 'block' : 'none';
         }
 
-        // --- Data Logic ---
+        // --- MAIN DATA ---
         async function fetchData() {
             document.getElementById('main-loader').style.display = 'block';
+            const { data, error } = await sb.from('content').select('*').order('date', { ascending: true });
             
-            const { data, error } = await sb
-                .from('content')
-                .select('*')
-                .order('date', { ascending: true });
-            
-            if (error) { 
-                console.error(error); 
-            } else {
+            if (error) console.error(error); 
+            else {
                 allData = data || [];
                 render();
             }
             document.getElementById('main-loader').style.display = 'none';
         }
 
+        // --- SAVE ---
         async function saveContent() {
-            // Security Check
             if(userRole === 'mailing') return;
 
             document.getElementById('modal-loader').style.display = 'block';
@@ -386,16 +408,17 @@
             const id = document.getElementById('inp-id').value;
             const fileInput = document.getElementById('inp-file');
             let linkVal = document.getElementById('inp-link').value;
+            const title = document.getElementById('inp-title').value;
+            const category = document.getElementById('inp-category').value;
 
-            // 1. Handle Image Upload
+            // Image Upload
             if(fileInput.files.length > 0 && !fileInput.disabled) {
                 const file = fileInput.files[0];
                 const fileExt = file.name.split('.').pop();
                 const fileName = `${Date.now()}.${fileExt}`; 
-                
                 const { data, error } = await sb.storage.from('images').upload(fileName, file);
                 if(error) {
-                    alert("Upload Failed! Check console.");
+                    alert("Upload Failed!");
                     document.getElementById('modal-loader').style.display = 'none';
                     return;
                 }
@@ -403,24 +426,25 @@
                 linkVal = urlData.publicUrl; 
             }
 
-            // 2. Prepare Data Object
             const item = {
                 area: currentArea,
-                category: document.getElementById('inp-category').value,
+                category: category,
                 time_slot: document.getElementById('inp-time-slot').value,
                 date: document.getElementById('inp-date').value,
-                title: document.getElementById('inp-title').value,
+                title: title,
                 caption: document.getElementById('inp-caption').value,
                 status: document.getElementById('inp-status').value,
                 notes: document.getElementById('inp-notes').value,
                 link: linkVal 
             };
 
-            // Partial Update for Editor in Clinic Mode
+            // EDITOR - CLINIC (Notes Only)
             if(userRole === 'editor' && currentArea === 'clinic' && id) {
-                // Editor can only update notes in Clinic
                 const partialItem = { notes: item.notes };
                 const res = await sb.from('content').update(partialItem).eq('id', id).select();
+                
+                if(!res.error) logAction('Edit (Notes)', `Updated notes for: ${title} (ID:${id})`); // LOG
+                
                 handleSaveResult(res, id);
                 return;
             }
@@ -433,9 +457,13 @@
 
             let res;
             if(id) {
+                // Update
                 res = await sb.from('content').update(item).eq('id', id).select();
+                if(!res.error) logAction('Edit', `Updated: ${title} (ID:${id})`); // LOG
             } else {
+                // Insert
                 res = await sb.from('content').insert([item]).select();
+                if(!res.error) logAction('Create', `Created: ${category} - ${title}`); // LOG
             }
             handleSaveResult(res, id);
         }
@@ -446,17 +474,11 @@
                 console.error(res.error);
                 alert("Error saving data.");
             } else {
-                // Determine if we need to update locally or refetch. 
-                // Because partial updates (notes) don't return the full object in some configs, 
-                // we'll just update the specific field locally or refetch.
                 if(res.data && res.data.length > 0) {
                     const savedItem = res.data[0];
                     if(id) {
                         const index = allData.findIndex(x => x.id == id);
-                        if(index !== -1) {
-                            // Merge updates
-                            allData[index] = { ...allData[index], ...savedItem };
-                        }
+                        if(index !== -1) allData[index] = { ...allData[index], ...savedItem };
                     } else {
                         allData.push(savedItem);
                     }
@@ -466,10 +488,11 @@
             }
         }
 
+        // --- DELETE ---
         async function deleteContent() {
             const id = document.getElementById('inp-id').value;
-            if(!id) return;
-            if(!confirm("Are you sure?")) return;
+            const title = document.getElementById('inp-title').value; // Get title for log
+            if(!id || !confirm("Are you sure?")) return;
 
             document.getElementById('modal-loader').style.display = 'block';
             const { error } = await sb.from('content').delete().eq('id', id);
@@ -478,13 +501,46 @@
             if(error) {
                 alert("Error deleting.");
             } else {
+                logAction('Delete', `Deleted: ${title} (ID:${id})`); // LOG
                 allData = allData.filter(item => item.id != id);
                 closeModal();
                 render();
             }
         }
 
-        // --- Helper Functions ---
+        // --- LOG VIEWER FUNCTIONS ---
+        async function openLogModal() {
+            document.getElementById('logModal').style.display = 'flex';
+            document.getElementById('log-loader').style.display = 'block';
+            document.getElementById('log-body').innerHTML = '';
+
+            // Fetch last 50 logs
+            const { data, error } = await sb.from('audit_logs')
+                .select('*')
+                .order('created_at', { ascending: false })
+                .limit(50);
+
+            document.getElementById('log-loader').style.display = 'none';
+
+            if(error) {
+                document.getElementById('log-body').innerHTML = '<tr><td colspan="4">Error loading logs</td></tr>';
+            } else {
+                const tbody = document.getElementById('log-body');
+                data.forEach(log => {
+                    const tr = document.createElement('tr');
+                    const date = new Date(log.created_at).toLocaleString();
+                    tr.innerHTML = `
+                        <td>${date}</td>
+                        <td><strong>${log.role}</strong></td>
+                        <td>${log.action}</td>
+                        <td style="color:#555;">${log.details || '-'}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+        // --- HELPER FUNCTIONS ---
         function processItemsForDisplay(items) {
             return items.sort((a, b) => {
                 const orderA = TYPE_ORDER[a.category] || 99;
@@ -498,9 +554,7 @@
                 return 0;
             });
         }
-
         function getIcon(category) { return TYPE_ICONS[category] || '•'; }
-
         function getSunday(d) {
             d = new Date(d);
             const day = d.getDay(); 
@@ -508,7 +562,7 @@
             return new Date(d.setDate(diff));
         }
 
-        // --- UI Logic ---
+        // --- UI LOGIC ---
         function setArea(area) {
             currentArea = area;
             document.body.className = area === 'academy' ? 'academy-mode' : '';
@@ -518,14 +572,12 @@
             });
             render();
         }
-
         function setView(view) {
             currentView = view;
             document.getElementById('btn-month').classList.toggle('active', view === 'month');
             document.getElementById('btn-week').classList.toggle('active', view === 'week');
             render();
         }
-
         function changeMonth(dir) {
             if (currentView === 'week') {
                 calDate.setDate(calDate.getDate() + (dir * 7));
@@ -535,20 +587,16 @@
             render();
         }
 
+        // --- RENDER ---
         function render() {
             const container = document.getElementById('main-container');
             container.innerHTML = ''; 
             
-            // 1. Filter by Area
             let filtered = allData.filter(d => d.area === currentArea);
-
-            // 2. Filter by Role
             if (userRole === 'mailing') {
-                // Mailing only sees Emails
                 filtered = filtered.filter(d => d.category === 'Email');
             }
 
-            // Title Logic
             let displayDate = calDate;
             const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
             
@@ -591,17 +639,12 @@
             for(let d=1; d<=daysInMonth; d++) {
                 const cell = document.createElement('div');
                 cell.className = 'cal-cell';
-                
                 const monthStr = String(month + 1).padStart(2, '0');
                 const dayStr = String(d).padStart(2, '0');
                 const dateStr = `${year}-${monthStr}-${dayStr}`;
 
                 cell.onclick = (e) => {
-                    // Prevent opening modal if user is Mailing (unless clicking a specific email item)
-                    // Or allow them to see the day but not add content? 
-                    // Let's block "Add New" on click for Mailing
                     if(userRole === 'mailing') return;
-
                     if(e.target === cell || e.target.classList.contains('cal-date')) {
                         openModal();
                         document.getElementById('inp-date').value = dateStr;
@@ -631,9 +674,7 @@
                     if(item.category === 'IG Story' && item.time_slot) {
                         timePrefix = `[${item.time_slot.charAt(0)}] `;
                     }
-
                     dot.innerHTML = `<span style="margin-right:3px; opacity:0.8;">${icon}</span> ${timePrefix}${item.title}`;
-                    
                     dot.onclick = (e) => { e.stopPropagation(); openModal(item); };
                     cell.appendChild(dot);
                 });
@@ -653,13 +694,11 @@
         function renderWeek(data, container) {
             const grid = document.createElement('div');
             grid.className = 'week-grid';
-            
             const startOfView = getSunday(calDate); 
             
             for(let i=0; i<7; i++) {
                 let loopDate = new Date(startOfView);
                 loopDate.setDate(startOfView.getDate() + i);
-                
                 const dateStr = loopDate.toLocaleDateString('en-CA');
                 const dayName = loopDate.toLocaleDateString('en-US', { weekday: 'short' });
 
@@ -674,28 +713,23 @@
                     const card = document.createElement('div');
                     card.className = 'task-card';
                     let color = '#ccc';
-                    
                     if(item.status === 'Authorized') color = 'var(--status-auth)';
                     else if(item.status === 'Complete') color = 'var(--status-complete)';
                     else if(item.status === 'In Process') color = 'var(--status-process)';
                     
                     const linkIcon = item.link ? ' 📎' : '';
                     const icon = getIcon(item.category);
-
                     let thumbHtml = '';
                     if(item.link && (item.link.includes('supabase.co') || item.link.match(/\.(jpg|jpeg|png|gif|webp)$/i))) {
                         thumbHtml = `<img src="${item.link}" style="width:100%; height:80px; object-fit:cover; border-radius:4px; margin-top:8px; display:block;" alt="Content">`;
                     }
-
                     let timeSlotHtml = '';
                     if(item.category === 'IG Story' && item.time_slot) {
                         timeSlotHtml = `<div style="font-size:0.75rem; color:#888; font-style:italic;">${item.time_slot}</div>`;
                     }
 
                     card.innerHTML = `
-                        <div class="task-type" style="color:var(--primary-color); font-weight:bold;">
-                            ${icon} ${item.category}
-                        </div>
+                        <div class="task-type" style="color:var(--primary-color); font-weight:bold;">${icon} ${item.category}</div>
                         ${timeSlotHtml}
                         <div style="font-weight:bold; margin:5px 0;">${item.title}${linkIcon}</div>
                         <div style="font-size:0.8rem;">${item.status} <span class="status-badge" style="background:${color}"></span></div>
@@ -709,7 +743,6 @@
             container.appendChild(grid);
         }
 
-        // --- Modal & Form ---
         const modal = document.getElementById('entryModal');
         const btnDelete = document.getElementById('btn-delete');
         const btnSave = document.getElementById('btn-save');
@@ -726,13 +759,10 @@
         }
 
         function openModal(item = null) {
-            // Permission Logic: Can this user open this modal?
-            
             modal.style.display = 'flex';
             document.getElementById('file-status').innerText = "";
             document.getElementById('inp-file').value = ""; 
             
-            // --- POPULATE FIELDS ---
             if(item) {
                 document.getElementById('inp-id').value = item.id;
                 document.getElementById('inp-category').value = item.category;
@@ -748,7 +778,6 @@
                 }
                 document.getElementById('modal-title').innerText = "Details";
             } else {
-                // New
                 const currentDate = document.getElementById('inp-date').value;
                 document.getElementById('contentForm').reset();
                 document.getElementById('inp-date').value = currentDate; 
@@ -757,40 +786,23 @@
             }
             toggleTimeSlot();
 
-            // --- LOCK FIELDS BASED ON ROLE ---
             const formElements = document.querySelectorAll('#contentForm input, #contentForm select, #contentForm textarea');
             const isClinic = (currentArea === 'clinic');
-            
-            // Default: Enable all
             formElements.forEach(el => el.disabled = false);
             btnSave.style.display = 'block';
             if(btnDelete) btnDelete.style.display = item ? 'block' : 'none';
 
-            // 1. Mailing Role: Read Only EVERYTHING
             if (userRole === 'mailing') {
                 formElements.forEach(el => el.disabled = true);
                 btnSave.style.display = 'none';
                 if(btnDelete) btnDelete.style.display = 'none';
             }
-
-            // 2. Editor Role: 
-            // - Academy: Full Access (Normal)
-            // - Clinic: View All, Edit Notes Only.
             if (userRole === 'editor' && isClinic) {
-                formElements.forEach(el => el.disabled = true); // Disable all first
-                
-                // Re-enable Notes
+                formElements.forEach(el => el.disabled = true); 
                 document.getElementById('inp-notes').disabled = false; 
-                
-                // Show Save button (to save notes), Hide Delete
                 btnSave.style.display = 'block';
                 if(btnDelete) btnDelete.style.display = 'none';
-
-                // If it is "New Content" (no ID), Editor shouldn't be here in Clinic mode
-                // (Though button is technically hidden, this is a fallback)
-                if(!item) {
-                     btnSave.style.display = 'none';
-                }
+                if(!item) btnSave.style.display = 'none';
             }
         }
 

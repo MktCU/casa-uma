@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Casa Uma | Management</title>
+    
+    <!-- FAVICON (Browser Tab Icon) -->
+    <!-- REPLACE THE HREF BELOW WITH YOUR SUPABASE IMAGE LINK -->
+    <link rel="icon" href="https://fycvjwehaujmmwftpzbm.supabase.co/storage/v1/object/public/images/Logo%20planning%20website.png" type="image/png">
+
+    <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;600&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+    <!-- Supabase Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        :root {
+            /* Clinic Palette */
+            --primary-color: #CC9A8F; 
+            --primary-light: #F4EBE9;
+            --text-color: #5A4A42;
+            --bg-color: #FAF9F6;
+            --border-color: #E0D0CC;
+            --status-todo: #E0E0E0;
+            --status-process: #FFE082;
+            --status-complete: #64B5F6;
+            --status-auth: #81C784;
+            --font-head: 'Josefin Sans', sans-serif;
+            --font-body: 'Lato', sans-serif;
+        }
+
+        /* Academy Palette */
+        body.academy-mode {
+            --primary-color: #E08E5F; 
+            --primary-light: #FDF3EE;
+            --border-color: #ECDCCF;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; transition: all 0.3s ease; }
+        
+        body {
+            font-family: var(--font-body);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Login Overlay */
+        #login-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #F4EBE9; z-index: 999;
+            display: flex; justify-content: center; align-items: center; flex-direction: column;
+        }
+        .login-box {
+            background: white; padding: 2rem; border-radius: 8px; text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05); width: 90%; max-width: 350px;
+        }
+        .login-box input { margin: 10px 0; width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+        .login-box button { background: #CC9A8F; color: white; border: none; padding: 10px; width: 100%; border-radius: 4px; cursor: pointer; }
+        
+        /* Header */
+        header {
+            background: white; padding: 1rem 2rem; display: flex; justify-content: space-between;
+            align-items: center; border-bottom: 1px solid var(--border-color);
+        }
+        .logo-text { font-family: var(--font-head); font-size: 1.5rem; letter-spacing: 2px; color: var(--primary-color); font-weight: 600; }
+        
+        .area-toggle {
+            display: flex; background: var(--bg-color); border-radius: 30px; padding: 5px; border: 1px solid var(--border-color);
+        }
+        .area-btn {
+            padding: 8px 20px; border-radius: 25px; border: none; background: transparent; cursor: pointer;
+            font-family: var(--font-head); font-weight: 600; color: #999;
+        }
+        .area-btn.active { background-color: white; color: var(--primary-color); box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+
+        .header-controls { display: flex; align-items: center; gap: 15px; }
+        .logout-btn { font-size: 0.8rem; text-decoration: underline; cursor: pointer; color: #888; border: none; background: none;}
+
+        /* Toolbar */
+        .toolbar { padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        
+        .month-nav { display: flex; align-items: center; gap: 15px; }
+        .month-nav button { background: none; border: none; font-size: 1.5rem; color: var(--primary-color); cursor: pointer; }
+        .month-nav h2 { font-family: var(--font-head); font-weight: 300; min-width: 200px; text-align: center; }
+
+        .view-switcher button {
+            padding: 8px 16px; border: 1px solid var(--primary-color); background: transparent;
+            color: var(--primary-color); cursor: pointer; margin-right: 5px;
+        }
+        .view-switcher button.active { background: var(--primary-color); color: white; }
+        .add-btn { background: var(--primary-color); color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
+        /* Main Container */
+        #main-container { flex: 1; overflow-y: auto; padding: 0 2rem 2rem; }
+
+        /* Calendar Grid (Real Logic) */
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: var(--border-color); border: 1px solid var(--border-color); }
+        .cal-day-header { text-align: center; font-weight: bold; color: var(--text-color); background: #fff; padding: 10px; }
+        .cal-cell {
+            background: white; min-height: 120px; padding: 8px; position: relative; cursor: pointer;
+            display: flex; flex-direction: column; gap: 4px;
+        }
+        .cal-cell.empty { background: #fafafa; cursor: default; }
+        .cal-cell:hover:not(.empty) { background-color: var(--primary-light); }
+        .cal-date { font-size: 0.9rem; color: #AAA; margin-bottom: 5px; font-weight: bold; }
+        
+        /* Calendar Items */
+        .cal-item-dot {
+            font-size: 0.75rem; padding: 4px 6px; border-radius: 4px; background: var(--primary-color); color: white;
+            overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        }
+        .cal-item-dot.authorized { background-color: var(--status-auth); }
+        .cal-completed-check { position: absolute; top: 5px; right: 5px; color: var(--status-auth); font-size: 1.2rem; display: none; }
+
+        /* Week View */
+        .week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+        .week-col { background: white; padding: 10px; border-radius: 4px; min-height: 300px; border: 1px solid #eee; }
+        .week-col-head { text-align: center; margin-bottom: 10px; font-family: var(--font-head); color: var(--primary-color); border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .task-card {
+            background: var(--bg-color); border-left: 3px solid var(--primary-color); padding: 10px; margin-bottom: 10px;
+            font-size: 0.85rem; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .status-badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 5px; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: white; padding: 2rem; width: 90%; max-width: 500px; border-radius: 8px; border-top: 5px solid var(--primary-color); max-height: 90vh; overflow-y: auto; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.8rem; color: #888; margin-bottom: 5px; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #DDD; border-radius: 4px; font-family: var(--font-body); }
+        .form-group input:disabled, .form-group select:disabled, .form-group textarea:disabled { background: #eee; cursor: not-allowed; }
+        
+        .btn-row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+        .btn-save { background: var(--primary-color); color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+        .btn-delete { 
+            background: #EF5350; 
+            color: white; 
+            border: none; 
+            padding: 10px 20px; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            margin-right: auto; 
+        }
+        .btn-delete:hover { background: #D32F2F; }
+        .btn-cancel { background: transparent; border: 1px solid #DDD; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+        
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary-color); border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; margin: auto; display: none;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .calendar-grid { grid-template-columns: repeat(1, 1fr); gap: 5px; background: white; border: none; }
+            .cal-cell { min-height: 80px; border: 1px solid #eee; margin-bottom: 5px; }
+            .cal-day-header { display: none; }
+            .week-grid { grid-template-columns: 1fr; }
+            .toolbar { justify-content: center; }
+            .month-nav { margin-bottom: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen">
+        <div class="logo-text" style="margin-bottom:20px; font-size: 2rem;">CASA UMA</div>
+        <div class="login-box">
+            <p style="margin-bottom:10px;">Enter Access Code</p>
+            <input type="password" id="access-code" placeholder="Code">
+            <button onclick="checkLogin()">Enter</button>
+            <p id="login-error" style="color:red; font-size:0.8rem; margin-top:10px;"></p>
+        </div>
+    </div>
+
+    <header>
+        <div class="logo-text">CASA UMA</div>
+        <div class="area-toggle">
+            <button class="area-btn active" onclick="setArea('clinic')">Clinic</button>
+            <button class="area-btn" onclick="setArea('academy')">Academy</button>
+        </div>
+        <div class="header-controls">
+            <button onclick="fetchData()" style="border:none; background:none; cursor:pointer; font-size:1.2rem;" title="Refresh">↻</button>
+            <button onclick="logout()" class="logout-btn">Log Out</button>
+        </div>
+    </header>
+
+    <div class="toolbar">
+        <div class="month-nav">
+            <button onclick="changeMonth(-1)">&#8249;</button>
+            <h2 id="current-month-title">November 2025</h2>
+            <button onclick="changeMonth(1)">&#8250;</button>
+        </div>
+        
+        <div>
+            <span class="view-switcher">
+                <button id="btn-month" class="active" onclick="setView('month')">Month</button>
+                <button id="btn-week" onclick="setView('week')">Week</button>
+            </span>
+            <button id="btn-add-content" class="add-btn" onclick="openModal()">+ New Content</button>
+        </div>
+    </div>
+
+    <div id="main-container">
+        <div class="loader" id="main-loader" style="display:block; margin-top:50px;"></div>
+    </div>
+
+    <!-- Entry Modal -->
+    <div class="modal" id="entryModal">
+        <div class="modal-content">
+            <h3 id="modal-title" style="margin-bottom:20px; font-family:var(--font-head);">Content Details</h3>
+            <form id="contentForm">
+                <input type="hidden" id="inp-id">
+                
+                <div class="form-group">
+                    <label>Category</label>
+                    <select id="inp-category" onchange="toggleTimeSlot()">
+                        <option value="IG Story">Instagram Story</option>
+                        <option value="IG Post">Instagram Post</option>
+                        <option value="Email">Marketing Email</option>
+                    </select>
+                </div>
+
+                <!-- New Time Slot Field -->
+                <div class="form-group" id="group-timeslot">
+                    <label>Time Slot (For Stories)</label>
+                    <select id="inp-time-slot">
+                        <option value="">-- Select Time --</option>
+                        <option value="Morning">Morning</option>
+                        <option value="Noon">Noon</option>
+                        <option value="Afternoon">Afternoon</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" id="inp-date">
+                </div>
+                <div class="form-group">
+                    <label>Title / Subject</label>
+                    <input type="text" id="inp-title" placeholder="e.g. Botox Promo">
+                </div>
+                <div class="form-group">
+                    <label>Caption / Body Text</label>
+                    <textarea id="inp-caption" rows="4"></textarea>
+                </div>
+                
+                <!-- Link & Upload Section -->
+                <div class="form-group" style="background:#f9f9f9; padding:10px; border-radius:4px;">
+                    <label style="color:var(--primary-color); font-weight:bold;">Media & Links</label>
+                    
+                    <label style="margin-top:10px;">Link (Canva, Drive, Dropbox, etc)</label>
+                    <input type="text" id="inp-link" placeholder="https://canva.com/...">
+                    
+                    <label style="margin-top:10px;">OR Upload Image (.jpg/.png)</label>
+                    <input type="file" id="inp-file" accept=".jpg, .jpeg, .png">
+                    <small id="file-status" style="color:#888;"></small>
+                </div>
+
+                <div class="form-group">
+                    <label>Status</label>
+                    <select id="inp-status">
+                        <option value="To Do">To Do</option>
+                        <option value="In Process">In Process</option>
+                        <option value="Complete">Complete</option>
+                        <option value="Authorized">Authorized</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Notes</label>
+                    <textarea id="inp-notes" rows="2"></textarea>
+                </div>
+                <div class="btn-row">
+                    <button type="button" id="btn-delete" class="btn-delete" onclick="deleteContent()" style="display:none;">Delete</button>
+                    <div id="modal-loader" class="loader"></div>
+                    <button type="button" class="btn-cancel" onclick="closeModal()">Close</button>
+                    <button type="button" id="btn-save" class="btn-save" onclick="saveContent()">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+   <script>
+        // ==========================================
+        // YOUR CREDENTIALS
+        // ==========================================
+        const SUPABASE_URL = 'https://fycvjwehaujmmwftpzbm.supabase.co'; 
+        const SUPABASE_KEY = 'sb_publishable_OGh2a0uz-4sdzIErRMmWkw_DN4d9JQP'; 
+        // ==========================================
+
+        const { createClient } = supabase;
+        const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // App State
+        let currentArea = 'clinic';
+        let currentView = 'month';
+        let userRole = null; // 'creator', 'editor', 'mailing'
+        
+        // Calendar State
+        let calDate = new Date(); 
+        let allData = []; 
+
+        // Sorting & Icons
+        const TYPE_ORDER = { 'IG Story': 1, 'IG Post': 2, 'Email': 3 };
+        const SLOT_ORDER = { 'Morning': 1, 'Noon': 2, 'Afternoon': 3 };
+        const TYPE_ICONS = { 'IG Story': '◎', 'IG Post': '▦', 'Email': '✉' };
+
+        // --- Initialization ---
+        window.onload = function() {
+            // Check Local Storage for Auth
+            const savedRole = localStorage.getItem('casaUmaRole');
+            if(savedRole) {
+                userRole = savedRole;
+                document.getElementById('login-screen').style.display = 'none';
+                applyRoleUI();
+                fetchData();
+            }
+        };
+
+        // --- Login / Logout ---
+        function checkLogin() {
+            const code = document.getElementById('access-code').value.trim();
+            let role = null;
+
+            // ACCESS CODES
+            if (code === 'Casa2025Uma*') role = 'creator';
+            else if (code === 'ursulaskey_') role = 'editor';
+            else if (code === 'Mktemails!') role = 'mailing';
+
+            if (role) { 
+                userRole = role;
+                localStorage.setItem('casaUmaRole', role);
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('access-code').value = '';
+                document.getElementById('login-error').innerText = "";
+                applyRoleUI();
+                fetchData();
+            } else {
+                document.getElementById('login-error').innerText = "Incorrect code";
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('casaUmaRole');
+            userRole = null;
+            location.reload(); // Reload page to show login screen
+        }
+
+        // --- Permissions Logic ---
+        function applyRoleUI() {
+            const btnAdd = document.getElementById('btn-add-content');
+            
+            // Mailing role cannot add content
+            if(userRole === 'mailing') {
+                btnAdd.style.display = 'none';
+            } else {
+                btnAdd.style.display = 'block';
+            }
+        }
+
+        // --- Data Logic ---
+        async function fetchData() {
+            document.getElementById('main-loader').style.display = 'block';
+            
+            const { data, error } = await sb
+                .from('content')
+                .select('*')
+                .order('date', { ascending: true });
+            
+            if (error) { 
+                console.error(error); 
+            } else {
+                allData = data || [];
+                render();
+            }
+            document.getElementById('main-loader').style.display = 'none';
+        }
+
+        async function saveContent() {
+            // Security Check
+            if(userRole === 'mailing') return;
+
+            document.getElementById('modal-loader').style.display = 'block';
+            
+            const id = document.getElementById('inp-id').value;
+            const fileInput = document.getElementById('inp-file');
+            let linkVal = document.getElementById('inp-link').value;
+
+            // 1. Handle Image Upload
+            if(fileInput.files.length > 0 && !fileInput.disabled) {
+                const file = fileInput.files[0];
+                const fileExt = file.name.split('.').pop();
+                const fileName = `${Date.now()}.${fileExt}`; 
+                
+                const { data, error } = await sb.storage.from('images').upload(fileName, file);
+                if(error) {
+                    alert("Upload Failed! Check console.");
+                    document.getElementById('modal-loader').style.display = 'none';
+                    return;
+                }
+                const { data: urlData } = sb.storage.from('images').getPublicUrl(fileName);
+                linkVal = urlData.publicUrl; 
+            }
+
+            // 2. Prepare Data Object
+            const item = {
+                area: currentArea,
+                category: document.getElementById('inp-category').value,
+                time_slot: document.getElementById('inp-time-slot').value,
+                date: document.getElementById('inp-date').value,
+                title: document.getElementById('inp-title').value,
+                caption: document.getElementById('inp-caption').value,
+                status: document.getElementById('inp-status').value,
+                notes: document.getElementById('inp-notes').value,
+                link: linkVal 
+            };
+
+            // Partial Update for Editor in Clinic Mode
+            if(userRole === 'editor' && currentArea === 'clinic' && id) {
+                // Editor can only update notes in Clinic
+                const partialItem = { notes: item.notes };
+                const res = await sb.from('content').update(partialItem).eq('id', id).select();
+                handleSaveResult(res, id);
+                return;
+            }
+
+            if(!item.date || !item.title) { 
+                alert("Date and Title are required"); 
+                document.getElementById('modal-loader').style.display = 'none';
+                return; 
+            }
+
+            let res;
+            if(id) {
+                res = await sb.from('content').update(item).eq('id', id).select();
+            } else {
+                res = await sb.from('content').insert([item]).select();
+            }
+            handleSaveResult(res, id);
+        }
+
+        function handleSaveResult(res, id) {
+            document.getElementById('modal-loader').style.display = 'none';
+            if(res.error) {
+                console.error(res.error);
+                alert("Error saving data.");
+            } else {
+                // Determine if we need to update locally or refetch. 
+                // Because partial updates (notes) don't return the full object in some configs, 
+                // we'll just update the specific field locally or refetch.
+                if(res.data && res.data.length > 0) {
+                    const savedItem = res.data[0];
+                    if(id) {
+                        const index = allData.findIndex(x => x.id == id);
+                        if(index !== -1) {
+                            // Merge updates
+                            allData[index] = { ...allData[index], ...savedItem };
+                        }
+                    } else {
+                        allData.push(savedItem);
+                    }
+                    closeModal();
+                    render();
+                }
+            }
+        }
+
+        async function deleteContent() {
+            const id = document.getElementById('inp-id').value;
+            if(!id) return;
+            if(!confirm("Are you sure?")) return;
+
+            document.getElementById('modal-loader').style.display = 'block';
+            const { error } = await sb.from('content').delete().eq('id', id);
+            document.getElementById('modal-loader').style.display = 'none';
+
+            if(error) {
+                alert("Error deleting.");
+            } else {
+                allData = allData.filter(item => item.id != id);
+                closeModal();
+                render();
+            }
+        }
+
+        // --- Helper Functions ---
+        function processItemsForDisplay(items) {
+            return items.sort((a, b) => {
+                const orderA = TYPE_ORDER[a.category] || 99;
+                const orderB = TYPE_ORDER[b.category] || 99;
+                if (orderA !== orderB) return orderA - orderB;
+                if (a.category === 'IG Story' && b.category === 'IG Story') {
+                    const slotA = SLOT_ORDER[a.time_slot] || 99;
+                    const slotB = SLOT_ORDER[b.time_slot] || 99;
+                    return slotA - slotB;
+                }
+                return 0;
+            });
+        }
+
+        function getIcon(category) { return TYPE_ICONS[category] || '•'; }
+
+        function getSunday(d) {
+            d = new Date(d);
+            const day = d.getDay(); 
+            const diff = d.getDate() - day; 
+            return new Date(d.setDate(diff));
+        }
+
+        // --- UI Logic ---
+        function setArea(area) {
+            currentArea = area;
+            document.body.className = area === 'academy' ? 'academy-mode' : '';
+            document.querySelectorAll('.area-btn').forEach(b => {
+                b.classList.remove('active');
+                if(b.innerText.toLowerCase().includes(area)) b.classList.add('active');
+            });
+            render();
+        }
+
+        function setView(view) {
+            currentView = view;
+            document.getElementById('btn-month').classList.toggle('active', view === 'month');
+            document.getElementById('btn-week').classList.toggle('active', view === 'week');
+            render();
+        }
+
+        function changeMonth(dir) {
+            if (currentView === 'week') {
+                calDate.setDate(calDate.getDate() + (dir * 7));
+            } else {
+                calDate.setMonth(calDate.getMonth() + dir);
+            }
+            render();
+        }
+
+        function render() {
+            const container = document.getElementById('main-container');
+            container.innerHTML = ''; 
+            
+            // 1. Filter by Area
+            let filtered = allData.filter(d => d.area === currentArea);
+
+            // 2. Filter by Role
+            if (userRole === 'mailing') {
+                // Mailing only sees Emails
+                filtered = filtered.filter(d => d.category === 'Email');
+            }
+
+            // Title Logic
+            let displayDate = calDate;
+            const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            
+            if (currentView === 'week') {
+                const startWeek = getSunday(calDate);
+                const endWeek = new Date(startWeek);
+                endWeek.setDate(endWeek.getDate() + 6);
+                if(startWeek.getMonth() !== endWeek.getMonth()) {
+                     document.getElementById('current-month-title').innerText = `${monthNames[startWeek.getMonth()].substr(0,3)} - ${monthNames[endWeek.getMonth()].substr(0,3)} ${endWeek.getFullYear()}`;
+                } else {
+                     document.getElementById('current-month-title').innerText = `${monthNames[startWeek.getMonth()]} ${startWeek.getFullYear()}`;
+                }
+            } else {
+                document.getElementById('current-month-title').innerText = `${monthNames[displayDate.getMonth()]} ${displayDate.getFullYear()}`;
+            }
+
+            if(currentView === 'month') renderRealMonth(filtered, container);
+            else renderWeek(filtered, container);
+        }
+
+        function renderRealMonth(data, container) {
+            const grid = document.createElement('div');
+            grid.className = 'calendar-grid';
+
+            ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(d => {
+                const h = document.createElement('div'); h.className = 'cal-day-header'; h.innerText = d;
+                grid.appendChild(h);
+            });
+
+            const year = calDate.getFullYear();
+            const month = calDate.getMonth();
+            const firstDayIndex = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            for(let i=0; i<firstDayIndex; i++) {
+                const empty = document.createElement('div'); empty.className = 'cal-cell empty';
+                grid.appendChild(empty);
+            }
+
+            for(let d=1; d<=daysInMonth; d++) {
+                const cell = document.createElement('div');
+                cell.className = 'cal-cell';
+                
+                const monthStr = String(month + 1).padStart(2, '0');
+                const dayStr = String(d).padStart(2, '0');
+                const dateStr = `${year}-${monthStr}-${dayStr}`;
+
+                cell.onclick = (e) => {
+                    // Prevent opening modal if user is Mailing (unless clicking a specific email item)
+                    // Or allow them to see the day but not add content? 
+                    // Let's block "Add New" on click for Mailing
+                    if(userRole === 'mailing') return;
+
+                    if(e.target === cell || e.target.classList.contains('cal-date')) {
+                        openModal();
+                        document.getElementById('inp-date').value = dateStr;
+                    }
+                };
+
+                const dateDiv = document.createElement('div');
+                dateDiv.className = 'cal-date';
+                dateDiv.innerText = d;
+                cell.appendChild(dateDiv);
+
+                let items = data.filter(item => item.date === dateStr);
+                items = processItemsForDisplay(items); 
+
+                items.forEach(item => {
+                    const dot = document.createElement('div');
+                    dot.className = 'cal-item-dot';
+                    dot.style.cursor = 'pointer';
+                    
+                    if(item.status === 'Authorized') dot.classList.add('authorized');
+                    else if(item.status === 'Complete') dot.style.backgroundColor = 'var(--status-complete)';
+                    else if(item.status === 'In Process') dot.style.backgroundColor = 'var(--status-process)';
+                    else dot.style.backgroundColor = '#CCC'; 
+                    
+                    const icon = getIcon(item.category);
+                    let timePrefix = "";
+                    if(item.category === 'IG Story' && item.time_slot) {
+                        timePrefix = `[${item.time_slot.charAt(0)}] `;
+                    }
+
+                    dot.innerHTML = `<span style="margin-right:3px; opacity:0.8;">${icon}</span> ${timePrefix}${item.title}`;
+                    
+                    dot.onclick = (e) => { e.stopPropagation(); openModal(item); };
+                    cell.appendChild(dot);
+                });
+
+                if(items.length > 0 && items.every(x => x.status === 'Authorized')) {
+                    const check = document.createElement('div');
+                    check.className = 'cal-completed-check';
+                    check.innerText = '✔';
+                    check.style.display = 'block';
+                    cell.appendChild(check);
+                }
+                grid.appendChild(cell);
+            }
+            container.appendChild(grid);
+        }
+
+        function renderWeek(data, container) {
+            const grid = document.createElement('div');
+            grid.className = 'week-grid';
+            
+            const startOfView = getSunday(calDate); 
+            
+            for(let i=0; i<7; i++) {
+                let loopDate = new Date(startOfView);
+                loopDate.setDate(startOfView.getDate() + i);
+                
+                const dateStr = loopDate.toLocaleDateString('en-CA');
+                const dayName = loopDate.toLocaleDateString('en-US', { weekday: 'short' });
+
+                const col = document.createElement('div');
+                col.className = 'week-col';
+                col.innerHTML = `<div class="week-col-head">${dayName} <small>${dateStr.substring(5)}</small></div>`;
+
+                let items = data.filter(d => d.date === dateStr);
+                items = processItemsForDisplay(items); 
+
+                items.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'task-card';
+                    let color = '#ccc';
+                    
+                    if(item.status === 'Authorized') color = 'var(--status-auth)';
+                    else if(item.status === 'Complete') color = 'var(--status-complete)';
+                    else if(item.status === 'In Process') color = 'var(--status-process)';
+                    
+                    const linkIcon = item.link ? ' 📎' : '';
+                    const icon = getIcon(item.category);
+
+                    let thumbHtml = '';
+                    if(item.link && (item.link.includes('supabase.co') || item.link.match(/\.(jpg|jpeg|png|gif|webp)$/i))) {
+                        thumbHtml = `<img src="${item.link}" style="width:100%; height:80px; object-fit:cover; border-radius:4px; margin-top:8px; display:block;" alt="Content">`;
+                    }
+
+                    let timeSlotHtml = '';
+                    if(item.category === 'IG Story' && item.time_slot) {
+                        timeSlotHtml = `<div style="font-size:0.75rem; color:#888; font-style:italic;">${item.time_slot}</div>`;
+                    }
+
+                    card.innerHTML = `
+                        <div class="task-type" style="color:var(--primary-color); font-weight:bold;">
+                            ${icon} ${item.category}
+                        </div>
+                        ${timeSlotHtml}
+                        <div style="font-weight:bold; margin:5px 0;">${item.title}${linkIcon}</div>
+                        <div style="font-size:0.8rem;">${item.status} <span class="status-badge" style="background:${color}"></span></div>
+                        ${thumbHtml}
+                    `;
+                    card.onclick = () => openModal(item);
+                    col.appendChild(card);
+                });
+                grid.appendChild(col);
+            }
+            container.appendChild(grid);
+        }
+
+        // --- Modal & Form ---
+        const modal = document.getElementById('entryModal');
+        const btnDelete = document.getElementById('btn-delete');
+        const btnSave = document.getElementById('btn-save');
+
+        function toggleTimeSlot() {
+            const cat = document.getElementById('inp-category').value;
+            const slotGroup = document.getElementById('group-timeslot');
+            if(cat === 'IG Story') {
+                slotGroup.style.display = 'block';
+            } else {
+                slotGroup.style.display = 'none';
+                document.getElementById('inp-time-slot').value = ""; 
+            }
+        }
+
+        function openModal(item = null) {
+            // Permission Logic: Can this user open this modal?
+            
+            modal.style.display = 'flex';
+            document.getElementById('file-status').innerText = "";
+            document.getElementById('inp-file').value = ""; 
+            
+            // --- POPULATE FIELDS ---
+            if(item) {
+                document.getElementById('inp-id').value = item.id;
+                document.getElementById('inp-category').value = item.category;
+                document.getElementById('inp-time-slot').value = item.time_slot || "";
+                document.getElementById('inp-date').value = item.date;
+                document.getElementById('inp-title').value = item.title;
+                document.getElementById('inp-caption').value = item.caption || '';
+                document.getElementById('inp-link').value = item.link || '';
+                document.getElementById('inp-status').value = item.status;
+                document.getElementById('inp-notes').value = item.notes || '';
+                if(item.link) {
+                    document.getElementById('file-status').innerHTML = `<a href="${item.link}" target="_blank">Open Current File/Link</a>`;
+                }
+                document.getElementById('modal-title').innerText = "Details";
+            } else {
+                // New
+                const currentDate = document.getElementById('inp-date').value;
+                document.getElementById('contentForm').reset();
+                document.getElementById('inp-date').value = currentDate; 
+                document.getElementById('inp-id').value = '';
+                document.getElementById('modal-title').innerText = "New Content";
+            }
+            toggleTimeSlot();
+
+            // --- LOCK FIELDS BASED ON ROLE ---
+            const formElements = document.querySelectorAll('#contentForm input, #contentForm select, #contentForm textarea');
+            const isClinic = (currentArea === 'clinic');
+            
+            // Default: Enable all
+            formElements.forEach(el => el.disabled = false);
+            btnSave.style.display = 'block';
+            if(btnDelete) btnDelete.style.display = item ? 'block' : 'none';
+
+            // 1. Mailing Role: Read Only EVERYTHING
+            if (userRole === 'mailing') {
+                formElements.forEach(el => el.disabled = true);
+                btnSave.style.display = 'none';
+                if(btnDelete) btnDelete.style.display = 'none';
+            }
+
+            // 2. Editor Role: 
+            // - Academy: Full Access (Normal)
+            // - Clinic: View All, Edit Notes Only.
+            if (userRole === 'editor' && isClinic) {
+                formElements.forEach(el => el.disabled = true); // Disable all first
+                
+                // Re-enable Notes
+                document.getElementById('inp-notes').disabled = false; 
+                
+                // Show Save button (to save notes), Hide Delete
+                btnSave.style.display = 'block';
+                if(btnDelete) btnDelete.style.display = 'none';
+
+                // If it is "New Content" (no ID), Editor shouldn't be here in Clinic mode
+                // (Though button is technically hidden, this is a fallback)
+                if(!item) {
+                     btnSave.style.display = 'none';
+                }
+            }
+        }
+
+        function closeModal() { modal.style.display = 'none'; }
+    </script>
+</body>
+</html>
